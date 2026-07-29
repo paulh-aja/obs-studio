@@ -7,6 +7,8 @@
 
 #include <util/base.h>
 
+#include <sstream>
+
 #include <ajantv2/includes/ntv2card.h>
 #include <ajantv2/includes/ntv2devicescanner.h>
 #include <ajantv2/includes/ntv2devicefeatures.h>

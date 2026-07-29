@@ -13,6 +13,9 @@
 #include <util/platform.h>
 #include <media-io/video-io.h>
 #include <media-io/video-frame.h>
+
+#include <sstream>
+
 #include <ajantv2/includes/ntv2devicescanner.h>
 
 OBS_DECLARE_MODULE()

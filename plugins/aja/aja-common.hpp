@@ -67,6 +67,7 @@ extern NTV2VideoFormat GetLevelAFormatForLevelBFormat(NTV2VideoFormat vf);
 extern NTV2VideoFormat InterlacedFormatForPsfFormat(NTV2VideoFormat vf);
 extern bool IsSingleSDIDevice(NTV2DeviceID id);
 extern bool IsIODevice(NTV2DeviceID id);
+extern bool IsIP25GDevice(NTV2DeviceID id);
 extern bool IsRetail12GSDICard(NTV2DeviceID id);
 extern bool IsOutputOnlyDevice(NTV2DeviceID id);
 

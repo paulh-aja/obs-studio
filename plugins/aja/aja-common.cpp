@@ -8,6 +8,7 @@
 #include <ajantv2/includes/ntv2devicefeatures.h>
 #include <ajantv2/includes/ntv2signalrouter.h>
 #include <ajantv2/includes/ntv2utils.h>
+#include <ajantv2/includes/ntv2version.h>
 
 void filter_io_selection_input_list(const std::string &cardID, const std::string &channelOwner, obs_property_t *list)
 {
@@ -499,6 +500,17 @@ bool IsIODevice(NTV2DeviceID id)
 {
 	return (id == DEVICE_ID_IOXT || id == DEVICE_ID_IOX3 || id == DEVICE_ID_IO4K || id == DEVICE_ID_IO4KPLUS ||
 		id == DEVICE_ID_IOIP_2022 || id == DEVICE_ID_IOIP_2110);
+}
+
+// Next-generation KonaIP25 ST2110 IO device
+bool IsIP25GDevice(NTV2DeviceID id)
+{
+	// The 8-channel KonaIP25 device ID was added in SDK 18.1
+#if AJA_NTV2_SDK_VERSION_MAJOR > 18 || (AJA_NTV2_SDK_VERSION_MAJOR == 18 && AJA_NTV2_SDK_VERSION_MINOR >= 1)
+	return (id == DEVICE_ID_KONAIP_25G || id == DEVICE_ID_KONAIP_25G_8CH);
+#else
+	return (id == DEVICE_ID_KONAIP_25G);
+#endif
 }
 
 /* Kona5 retail firmware and io4K+ have limited support for 6G/12G SDI
