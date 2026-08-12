@@ -14,6 +14,9 @@
 #include <ajantv2/includes/ntv2devicefeatures.h>
 
 #include <atomic>
+#include <string>
+#include <vector>
+#include <stdio.h>
 #include <stdlib.h>
 #include <inttypes.h>
 
@@ -797,6 +800,63 @@ void populate_output_device_list(obs_property_t *list)
 	}
 }
 
+static std::string format_locale_str(const char *localeKey, const std::vector<std::string> &values)
+{
+	std::string str = obs_module_text(localeKey);
+	for (size_t i = 0; i < values.size(); i++) {
+		const std::string token = "%" + std::to_string(i + 1);
+		const size_t pos = str.find(token);
+		if (pos != std::string::npos) {
+			str.replace(pos, token.size(), values.at(i));
+		}
+	}
+
+	return str;
+}
+
+// Show a placeholder menu item in the Video Format drop-down when Channel 1 framerate
+// family (i.e. 23.98, 24, 25, 29.97, etc.) does not match the OBS canvas frame rate.
+static void update_video_format_warning(obs_properties_t *props, obs_property_t *vid_fmt_list,
+					const std::string &deviceName, NTV2VideoFormat videoFormatChannel1)
+{
+	obs_property_t *warning = obs_properties_get(props, kUIPropVideoFormatWarning.id);
+
+	if (obs_property_list_item_count(vid_fmt_list) > 0) {
+		obs_property_set_visible(warning, false);
+		return;
+	}
+
+	obs_property_list_add_int(vid_fmt_list, obs_module_text(kUIPropVideoFormatNone.text),
+				  static_cast<long long>(NTV2_FORMAT_UNKNOWN));
+	obs_property_list_item_disable(vid_fmt_list, 0, true);
+
+	struct obs_video_info ovi;
+	const double obsFPS = (obs_get_video_info(&ovi) && ovi.fps_den > 0)
+				      ? static_cast<double>(ovi.fps_num) / static_cast<double>(ovi.fps_den)
+				      : 0.0;
+	char obsFPSStr[16];
+	snprintf(obsFPSStr, sizeof(obsFPSStr), "%.2f", obsFPS);
+
+	std::string text;
+	if (videoFormatChannel1 != NTV2_FORMAT_UNKNOWN) {
+		const std::string &channel1Format = NTV2VideoFormatToString(videoFormatChannel1, true);
+		text = format_locale_str("VideoFormat.NoMatch.Channel1", {deviceName, channel1Format, obsFPSStr});
+		blog(LOG_WARNING,
+		     "update_video_format_warning: No output video format on \"%s\" matches the OBS canvas framerate"
+		     " (%s fps). Channel 1 is in use at %s",
+		     deviceName.c_str(), obsFPSStr, channel1Format.c_str());
+	} else {
+		text = format_locale_str("VideoFormat.NoMatch.Framerate", {deviceName, obsFPSStr});
+		blog(LOG_WARNING,
+		     "update_video_format_warning: No output video format on \"%s\" matches the OBS canvas framerate"
+		     " (%s fps)",
+		     deviceName.c_str(), obsFPSStr);
+	}
+
+	obs_property_set_description(warning, text.c_str());
+	obs_property_set_visible(warning, true);
+}
+
 bool aja_output_device_changed(void *data, obs_properties_t *props, obs_property_t *list, obs_data_t *settings)
 {
 	UNUSED_PARAMETER(data);
@@ -843,6 +903,7 @@ bool aja_output_device_changed(void *data, obs_properties_t *props, obs_property
 
 	obs_property_list_clear(vid_fmt_list);
 	populate_video_format_list(deviceID, vid_fmt_list, videoFormatChannel1, false, MATCH_OBS_FRAMERATE);
+	update_video_format_warning(props, vid_fmt_list, cardEntry->GetDisplayName(), videoFormatChannel1);
 
 	obs_property_list_clear(pix_fmt_list);
 	populate_pixel_format_list(deviceID, {kDefaultAJAPixelFormat, NTV2_FBF_24BIT_BGR}, pix_fmt_list);
@@ -1188,6 +1249,11 @@ static obs_properties_t *aja_output_get_properties(void *data)
 	obs_property_t *vid_fmt_list = obs_properties_add_list(props, kUIPropVideoFormatSelect.id,
 							       obs_module_text(kUIPropVideoFormatSelect.text),
 							       OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_INT);
+	obs_property_t *vid_fmt_warning =
+		obs_properties_add_text(props, kUIPropVideoFormatWarning.id, "", OBS_TEXT_INFO);
+	obs_property_text_set_info_type(vid_fmt_warning, OBS_TEXT_INFO_WARNING);
+	obs_property_text_set_info_word_wrap(vid_fmt_warning, true);
+	obs_property_set_visible(vid_fmt_warning, false);
 	obs_properties_add_list(props, kUIPropPixelFormatSelect.id, obs_module_text(kUIPropPixelFormatSelect.text),
 				OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_INT);
 	obs_properties_add_list(props, kUIPropSDITransport.id, obs_module_text(kUIPropSDITransport.text),

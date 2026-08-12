@@ -218,6 +218,12 @@ bool aja_video_format_changed(obs_properties_t *props, obs_property_t *list, obs
 {
 	auto vid_fmt = static_cast<NTV2VideoFormat>(obs_data_get_int(settings, kUIPropVideoFormatSelect.id));
 	size_t itemCount = obs_property_list_item_count(list);
+
+	// Show placeholder when Channel 1 and the OBS canvas framerate have no video format in common.
+	if (itemCount == 1 && obs_property_list_item_disabled(list, 0)) {
+		return true;
+	}
+
 	bool itemFound = false;
 	for (size_t i = 0; i < itemCount; i++) {
 		auto itemFormat = static_cast<NTV2VideoFormat>(obs_property_list_item_int(list, i));

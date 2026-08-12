@@ -72,6 +72,14 @@ static const UIProperty kUIPropVideoFormatSelect = {
 	"",
 };
 
+static const UIProperty kUIPropVideoFormatNone = {"ui_prop_vid_fmt_none", "VideoFormat.NoMatchingFormats", ""};
+
+static const UIProperty kUIPropVideoFormatWarning = {
+	"ui_prop_vid_fmt_warning",
+	"",
+	"",
+};
+
 static const UIProperty kUIPropPixelFormatSelect = {
 	"ui_prop_pix_fmt",
 	"PixelFormat",
