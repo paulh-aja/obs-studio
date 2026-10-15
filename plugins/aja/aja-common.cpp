@@ -960,6 +960,18 @@ std::string MakeCardID(CNTV2Card &card)
 	return cardID;
 }
 
+uint32_t NumCardsAvailable()
+{
+	uint32_t numCards = 0;
+	for (UWord cardIndex = 0; cardIndex < CNTV2Card::MaxNumDevices(); cardIndex++) {
+		CNTV2Card card(cardIndex);
+		if (card.IsOpen()) {
+			numCards++;
+		}
+	}
+	return numCards;
+}
+
 RasterDefinition DetermineRasterDefinition(NTV2VideoFormat vf)
 {
 	RasterDefinition def = RasterDefinition::Unknown;

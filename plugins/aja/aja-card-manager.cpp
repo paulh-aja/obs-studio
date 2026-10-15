@@ -56,6 +56,11 @@ bool CardEntry::Initialize()
 		return false;
 	}
 
+	if (!mCard->IsOpen()) {
+		blog(LOG_ERROR, "Error opening card %s!", mCardID.c_str());
+		return false;
+	}
+
 	const NTV2DeviceID deviceID = mCard->GetDeviceID();
 
 	// Briefly enter Standard Tasks mode to reset card via AJA Daemon/Agent.
@@ -501,14 +506,18 @@ void CardManager::ClearCardEntries()
 void CardManager::EnumerateCards()
 {
 	const std::lock_guard<std::mutex> lock(mMutex);
-	CNTV2DeviceScanner scanner;
-	for (const auto &iter : scanner.GetDeviceInfoList()) {
-		CNTV2Card card((UWord)iter.deviceIndex);
-		const std::string &cardID = aja::MakeCardID(card);
+	for (UWord cardIndex = 0; cardIndex < CNTV2Card::MaxNumDevices(); cardIndex++) {
+		CNTV2Card card(cardIndex);
+		if (!card.IsOpen()) {
+			// Unknown card at this device index, proceed with remaining card scan...
+			continue;
+		}
+
+		const std::string cardID = aja::MakeCardID(card);
 
 		// New Card Entry
 		if (mCardEntries.find(cardID) == mCardEntries.end()) {
-			CardEntryPtr cardEntry = std::make_shared<CardEntry>(iter.deviceIndex, cardID);
+			CardEntryPtr cardEntry = std::make_shared<CardEntry>(cardIndex, cardID);
 			if (cardEntry && cardEntry->Initialize()) {
 				mCardEntries.emplace(cardID, cardEntry);
 			}
@@ -516,9 +525,9 @@ void CardManager::EnumerateCards()
 			// Card fell off of the bus and came back with a new physical index?
 			auto currEntry = mCardEntries[cardID];
 			if (currEntry) {
-				if (currEntry->GetCardIndex() != iter.deviceIndex) {
+				if (currEntry->GetCardIndex() != cardIndex) {
 					mCardEntries.erase(cardID);
-					CardEntryPtr cardEntry = std::make_shared<CardEntry>(iter.deviceIndex, cardID);
+					CardEntryPtr cardEntry = std::make_shared<CardEntry>(cardIndex, cardID);
 					if (cardEntry && cardEntry->Initialize()) {
 						mCardEntries.emplace(cardID, cardEntry);
 					}

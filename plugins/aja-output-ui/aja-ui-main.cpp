@@ -3,6 +3,7 @@
 
 #include "../../../plugins/aja/aja-ui-props.hpp"
 #include "../../../plugins/aja/aja-card-manager.hpp"
+#include "../../../plugins/aja/aja-common.hpp"
 #include "../../../plugins/aja/aja-routing.hpp"
 
 #include <obs-module.h>
@@ -15,8 +16,6 @@
 #include <media-io/video-frame.h>
 
 #include <sstream>
-
-#include <ajantv2/includes/ntv2devicescanner.h>
 
 OBS_DECLARE_MODULE()
 OBS_MODULE_USE_DEFAULT_LOCALE("aja-output-ui", "en-US")
@@ -431,9 +430,7 @@ static void aja_loaded(void * /* data */, calldata_t *calldata)
 
 bool obs_module_load(void)
 {
-	CNTV2DeviceScanner scanner;
-	auto numDevices = scanner.GetNumDevices();
-	if (numDevices == 0) {
+	if (aja::NumAvailableCards() == 0) {
 		blog(LOG_WARNING, "No AJA devices found, skipping loading AJA UI plugin");
 		return false;
 	}

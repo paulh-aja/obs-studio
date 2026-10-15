@@ -87,6 +87,7 @@ extern bool IsIOSelectionSDI(IOSelection io);
 extern bool IsIOSelectionHDMI(IOSelection io);
 
 extern std::string MakeCardID(CNTV2Card &card);
+extern uint32_t NumAvailableCards();
 
 extern RasterDefinition DetermineRasterDefinition(NTV2VideoFormat vf);
 extern VPIDStandard DetermineVPIDStandard(IOSelection io, NTV2VideoFormat vf, NTV2PixelFormat pf, SDITransport trx,

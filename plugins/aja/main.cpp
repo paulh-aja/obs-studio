@@ -1,6 +1,5 @@
 #include "aja-card-manager.hpp"
 #include <obs-module.h>
-#include <ajantv2/includes/ntv2devicescanner.h>
 
 OBS_DECLARE_MODULE()
 OBS_MODULE_USE_DEFAULT_LOCALE("aja", "en-US")
@@ -15,14 +14,13 @@ extern void register_aja_output_info();
 
 bool obs_module_load(void)
 {
-	CNTV2DeviceScanner scanner;
-	auto numDevices = scanner.GetNumDevices();
-	if (numDevices == 0) {
+	// Enumerate cards ourselves, as CNTV2DeviceScanner stops scanning at the
+	// first device index it cannot open, leaving us with an incorrect device count.
+	aja::CardManager::Instance().EnumerateCards();
+	if (aja::CardManager::Instance().NumCardEntries() == 0) {
 		blog(LOG_WARNING, "No AJA devices found, skipping loading AJA plugin");
 		return false;
 	}
-
-	aja::CardManager::Instance().EnumerateCards();
 
 	register_aja_source_info();
 
