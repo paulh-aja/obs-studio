@@ -83,7 +83,11 @@ bool CardEntry::Initialize()
 		mCard->SetMultiFormatMode(true);
 	}
 
-	mCard->SetReference(NTV2_REFERENCE_FREERUN);
+	// KonaIP25 selects its own PTP reference in firmware via the Best-Master-Clock algorithm.
+	// All other cards default to Free Run.
+	if (!aja::IsIP25GDevice(deviceID)) {
+		mCard->SetReference(NTV2_REFERENCE_FREERUN);
+	}
 
 	for (UWord i = 0; i < aja::CardNumAudioSystems(deviceID); i++) {
 		mCard->SetAudioLoopBack(NTV2_AUDIO_LOOPBACK_OFF, static_cast<NTV2AudioSystem>(i));
@@ -246,6 +250,22 @@ NTV2DeviceID CardEntry::GetDeviceID() const
 	}
 
 	return id;
+}
+
+bool CardEntry::GetReferenceSource(NTV2ReferenceSource &refSrc) const
+{
+	const std::lock_guard<std::mutex> lock(mAcquireMutex);
+	return mAcquired && mCard->GetReference(refSrc);
+}
+
+bool CardEntry::SetReferenceSource(NTV2ReferenceSource refSrc)
+{
+	const std::lock_guard<std::mutex> lock(mAcquireMutex);
+	// KonaIP25 selects its own PTP reference
+	if (!mAcquired || aja::IsIP25GDevice(mCard->GetDeviceID())) {
+		return false;
+	}
+	return mCard->SetReference(refSrc);
 }
 
 bool CardEntry::ChannelReady(NTV2Channel chan, const std::string &owner) const

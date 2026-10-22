@@ -185,6 +185,23 @@ void populate_pixel_format_list(NTV2DeviceID deviceID, const std::vector<NTV2Pix
 	}
 }
 
+void populate_reference_source_list(obs_property_t *list, obs_data_t *settings, aja::CardEntry &entry)
+{
+	const NTV2DeviceID deviceID = entry.GetDeviceID();
+	obs_property_list_clear(list);
+	ReferenceSourceList refSources;
+	aja::CardReferenceSources(deviceID, refSources);
+	for (auto &&rs : refSources) {
+		obs_property_list_add_int(list, NTV2ReferenceSourceToString(rs, true).c_str(),
+					  static_cast<long long>(rs));
+	}
+	NTV2ReferenceSource refSrc = NTV2_REFERENCE_FREERUN;
+	if (entry.GetReferenceSource(refSrc)) {
+		obs_data_set_int(settings, obs_property_name(list), static_cast<long long>(refSrc));
+	}
+	obs_property_set_visible(list, !aja::IsIP25GDevice(deviceID));
+}
+
 void populate_sdi_transport_list(obs_property_t *list, NTV2DeviceID deviceID, bool capture)
 {
 	if (capture) {
@@ -454,6 +471,27 @@ NTV2Channel WidgetIDToChannel(NTV2WidgetID id)
 	}
 #endif
 	return CNTV2SignalRouter::WidgetIDToChannel(id);
+}
+
+void CardReferenceSources(NTV2DeviceID id, ReferenceSourceList &refSources)
+{
+	refSources.clear();
+	refSources.push_back(NTV2_REFERENCE_FREERUN);
+	if (NTV2DeviceGetNumReferenceVideoInputs(id) > 0) {
+		refSources.push_back(NTV2_REFERENCE_EXTERNAL);
+	}
+	for (auto kind : {NTV2_IOKINDS_SDI, NTV2_IOKINDS_HDMI, NTV2_IOKINDS_ANALOG}) {
+		NTV2InputSourceSet inputSources;
+		if (!NTV2DeviceGetSupportedInputSources(id, inputSources, kind)) {
+			continue;
+		}
+		for (auto &&src : inputSources) {
+			auto refSrc = NTV2InputSourceToReferenceSource(src);
+			if (NTV2_IS_VALID_NTV2ReferenceSource(refSrc)) {
+				refSources.push_back(refSrc);
+			}
+		}
+	}
 }
 
 uint32_t CardNumFramestores(NTV2DeviceID id)

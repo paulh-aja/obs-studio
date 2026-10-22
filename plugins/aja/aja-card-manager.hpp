@@ -40,6 +40,8 @@ public:
 	virtual std::string GetDisplayName() const;
 	virtual std::string GetSerial() const;
 	virtual NTV2DeviceID GetDeviceID() const;
+	virtual bool GetReferenceSource(NTV2ReferenceSource &refSrc) const;
+	virtual bool SetReferenceSource(NTV2ReferenceSource refSrc);
 	virtual bool ChannelReady(NTV2Channel chan, const std::string &owner) const;
 	virtual bool AcquireChannel(NTV2Channel chan, NTV2Mode mode, const std::string &owner);
 	virtual bool ReleaseChannel(NTV2Channel chan, NTV2Mode mode, const std::string &owner);
@@ -61,7 +63,7 @@ protected:
 	ChannelPwnz mChannelPwnz;
 	mutable std::mutex mMutex;
 	bool mAcquired;
-	std::mutex mAcquireMutex;
+	mutable std::mutex mAcquireMutex;
 };
 using CardEntryPtr = std::shared_ptr<CardEntry>;
 using CardEntries = std::map<std::string, CardEntryPtr>;

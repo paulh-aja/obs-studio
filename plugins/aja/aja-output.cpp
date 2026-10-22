@@ -872,6 +872,7 @@ bool aja_output_device_changed(void *data, obs_properties_t *props, obs_property
 	obs_property_t *io_select_list = obs_properties_get(props, kUIPropOutput.id);
 	obs_property_t *vid_fmt_list = obs_properties_get(props, kUIPropVideoFormatSelect.id);
 	obs_property_t *pix_fmt_list = obs_properties_get(props, kUIPropPixelFormatSelect.id);
+	obs_property_t *ref_src_list = obs_properties_get(props, kUIPropReferenceSource.id);
 
 	const NTV2DeviceID deviceID = cardEntry->GetDeviceID();
 	populate_io_selection_output_list(cardID, outputID, deviceID, io_select_list);
@@ -898,9 +899,11 @@ bool aja_output_device_changed(void *data, obs_properties_t *props, obs_property
 		props, cardEntry->GetDeviceID(), io_select,
 		static_cast<NTV2VideoFormat>(obs_data_get_int(settings, kUIPropVideoFormatSelect.id)));
 
+	populate_reference_source_list(ref_src_list, settings, *cardEntry);
+
 	update_device_in_use_props(props, settings, *cardEntry,
 				   {kUIPropOutput.id, kUIPropVideoFormatSelect.id, kUIPropPixelFormatSelect.id,
-				    kUIPropSDITransport.id, kUIPropSDITransport4K.id});
+				    kUIPropReferenceSource.id, kUIPropSDITransport.id, kUIPropSDITransport4K.id});
 
 	return true;
 }
@@ -1056,6 +1059,8 @@ static void *aja_output_create(obs_data_t *settings, obs_output_t *output)
 		     cardID);
 		return nullptr;
 	}
+	cardEntry->SetReferenceSource(
+		static_cast<NTV2ReferenceSource>(obs_data_get_int(settings, kUIPropReferenceSource.id)));
 
 	auto ajaOutput = new AJAOutput(card, cardID, outputID, (UWord)cardEntry->GetCardIndex(), deviceID);
 	ajaOutput->Initialize(outputProps);
@@ -1268,6 +1273,8 @@ static obs_properties_t *aja_output_get_properties(void *data)
 				OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_INT);
 	obs_properties_add_list(props, kUIPropSDITransport4K.id, obs_module_text(kUIPropSDITransport4K.text),
 				OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_INT);
+	obs_properties_add_list(props, kUIPropReferenceSource.id, obs_module_text(kUIPropReferenceSource.text),
+				OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_INT);
 	obs_properties_add_bool(props, kUIPropAutoStartOutput.id, obs_module_text(kUIPropAutoStartOutput.text));
 
 	obs_property_set_modified_callback(vid_fmt_list, aja_video_format_changed);
@@ -1288,6 +1295,8 @@ static void aja_output_defaults(obs_data_t *settings)
 	obs_data_set_default_int(settings, kUIPropPixelFormatSelect.id, static_cast<long long>(kDefaultAJAPixelFormat));
 	obs_data_set_default_int(settings, kUIPropSDITransport.id, static_cast<long long>(kDefaultAJASDITransport));
 	obs_data_set_default_int(settings, kUIPropSDITransport4K.id, static_cast<long long>(kDefaultAJASDITransport4K));
+	obs_data_set_default_int(settings, kUIPropReferenceSource.id,
+				 static_cast<long long>(kDefaultAJAReferenceSource));
 }
 
 void register_aja_output_info()

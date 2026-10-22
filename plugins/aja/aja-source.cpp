@@ -662,6 +662,7 @@ bool aja_source_device_changed(void *data, obs_properties_t *props, obs_property
 	obs_property_t *io_select_list = obs_properties_get(props, kUIPropInput.id);
 	obs_property_t *vid_fmt_list = obs_properties_get(props, kUIPropVideoFormatSelect.id);
 	obs_property_t *pix_fmt_list = obs_properties_get(props, kUIPropPixelFormatSelect.id);
+	obs_property_t *ref_src_list = obs_properties_get(props, kUIPropReferenceSource.id);
 	obs_property_t *sdi_trx_list = obs_properties_get(props, kUIPropSDITransport.id);
 	obs_property_t *sdi_4k_list = obs_properties_get(props, kUIPropSDITransport4K.id);
 	obs_property_t *channel_format_list = obs_properties_get(props, kUIPropChannelFormat.id);
@@ -674,6 +675,8 @@ bool aja_source_device_changed(void *data, obs_properties_t *props, obs_property
 	obs_property_list_add_int(pix_fmt_list, obs_module_text("Auto"), kAutoDetect);
 	populate_pixel_format_list(deviceID, {kDefaultAJAPixelFormat, NTV2_FBF_10BIT_YCBCR, NTV2_FBF_24BIT_BGR},
 				   pix_fmt_list);
+
+	populate_reference_source_list(ref_src_list, settings, *cardEntry);
 
 	IOSelection io_select = static_cast<IOSelection>(obs_data_get_int(settings, kUIPropInput.id));
 	obs_property_list_clear(sdi_trx_list);
@@ -705,8 +708,8 @@ bool aja_source_device_changed(void *data, obs_properties_t *props, obs_property
 
 	update_device_in_use_props(props, settings, *cardEntry,
 				   {kUIPropInput.id, kUIPropVideoFormatSelect.id, kUIPropPixelFormatSelect.id,
-				    kUIPropSDITransport.id, kUIPropSDITransport4K.id, kUIPropChannelFormat.id,
-				    kUIPropChannelSwap_FC_LFE.id});
+				    kUIPropReferenceSource.id, kUIPropSDITransport.id, kUIPropSDITransport4K.id,
+				    kUIPropChannelFormat.id, kUIPropChannelSwap_FC_LFE.id});
 
 	return true;
 }
@@ -983,6 +986,8 @@ static void aja_source_update(void *data, obs_data_t *settings)
 		return;
 	}
 	ajaSource->SetCard(card);
+	cardEntry->SetReferenceSource(
+		static_cast<NTV2ReferenceSource>(obs_data_get_int(settings, kUIPropReferenceSource.id)));
 
 	// Read SDI video payload IDs (VPID) used for helping to determine the wire format
 	NTV2VideoFormat new_vf = want_props.videoFormat;
@@ -1021,7 +1026,6 @@ static void aja_source_update(void *data, obs_data_t *settings)
 
 	ajaSource->SetSourceProps(want_props);
 	aja::Routing::StartSourceAudio(want_props, card);
-	card->SetReference(NTV2_REFERENCE_FREERUN);
 	ajaSource->Activate(true);
 }
 
@@ -1043,6 +1047,8 @@ static obs_properties_t *aja_source_get_properties(void *data)
 	obs_properties_add_list(props, kUIPropSDITransport.id, obs_module_text(kUIPropSDITransport.text),
 				OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_INT);
 	obs_properties_add_list(props, kUIPropSDITransport4K.id, obs_module_text(kUIPropSDITransport4K.text),
+				OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_INT);
+	obs_properties_add_list(props, kUIPropReferenceSource.id, obs_module_text(kUIPropReferenceSource.text),
 				OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_INT);
 	obs_properties_add_list(props, kUIPropChannelFormat.id, obs_module_text(kUIPropChannelFormat.text),
 				OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_INT);
@@ -1070,6 +1076,7 @@ void aja_source_get_defaults(obs_data_t *settings)
 	obs_data_set_default_int(settings, kUIPropSDITransport4K.id,
 				 static_cast<long long>(SDITransport4K::TwoSampleInterleave));
 	obs_data_set_default_int(settings, kUIPropChannelFormat.id, kDefaultAudioCaptureChannels);
+	obs_data_set_default_int(settings, kUIPropReferenceSource.id, kDefaultAJAReferenceSource);
 	obs_data_set_default_bool(settings, kUIPropChannelSwap_FC_LFE.id, false);
 	obs_data_set_default_bool(settings, kUIPropDeactivateWhenNotShowing.id, false);
 }

@@ -13,6 +13,7 @@
 using VideoFormatMap = std::map<NTV2Standard, std::vector<NTV2VideoFormat>>;
 using VideoFormatList = std::vector<NTV2VideoFormat>;
 using VideoStandardList = std::vector<NTV2Standard>;
+using ReferenceSourceList = std::vector<NTV2ReferenceSource>;
 
 static const uint32_t kDefaultAudioChannels = 8;
 static const uint32_t kDefaultAudioSampleRate = 48000;
@@ -22,6 +23,7 @@ static const NTV2VideoFormat kDefaultAJAVideoFormat = NTV2_FORMAT_720p_5994;
 static const NTV2PixelFormat kDefaultAJAPixelFormat = NTV2_FBF_8BIT_YCBCR;
 static const SDITransport kDefaultAJASDITransport = SDITransport::SingleLink;
 static const SDITransport4K kDefaultAJASDITransport4K = SDITransport4K::TwoSampleInterleave;
+static const NTV2ReferenceSource kDefaultAJAReferenceSource = NTV2_REFERENCE_FREERUN;
 
 namespace aja {
 class CardEntry;
@@ -41,6 +43,7 @@ extern void populate_video_format_list(NTV2DeviceID deviceID, obs_property_t *li
 				       bool matchFPS = false);
 extern void populate_pixel_format_list(NTV2DeviceID deviceID, const std::vector<NTV2PixelFormat> &fmts,
 				       obs_property_t *list);
+extern void populate_reference_source_list(obs_property_t *list, obs_data_t *settings, aja::CardEntry &entry);
 extern void populate_sdi_transport_list(obs_property_t *list, NTV2DeviceID deviceID, bool capture = false);
 extern void populate_sdi_4k_transport_list(obs_property_t *list);
 extern bool aja_video_format_changed(obs_properties_t *props, obs_property_t *list, obs_data_t *settings);
@@ -67,6 +70,7 @@ extern NTV2VideoFormat HandleSpecialCaseFormats(IOSelection io, NTV2VideoFormat 
 
 extern NTV2Channel WidgetIDToChannel(NTV2WidgetID id);
 
+extern void CardReferenceSources(NTV2DeviceID id, ReferenceSourceList &refSources);
 extern uint32_t CardNumFramestores(NTV2DeviceID id);
 extern uint32_t CardNumAudioSystems(NTV2DeviceID id);
 extern bool CardCanDoSDIMonitorOutput(NTV2DeviceID id);

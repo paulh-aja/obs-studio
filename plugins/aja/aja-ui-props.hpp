@@ -134,6 +134,12 @@ static const UIProperty kUIPropChannelFormat = {
 	"",
 };
 
+static const UIProperty kUIPropReferenceSource = {
+	"ui_prop_reference_source",
+	"ReferenceSource",
+	"",
+};
+
 static const UIProperty kUIPropChannelSwap_FC_LFE = {
 	"ui_prop_channel_swap_fc_lfe",
 	"SwapFC-LFE",
