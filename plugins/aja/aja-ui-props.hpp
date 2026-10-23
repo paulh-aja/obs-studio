@@ -39,6 +39,18 @@ static const UIProperty kUIPropDevice = {
 	"",
 };
 
+static const UIProperty kUIPropDeviceInUse = {
+	"ui_prop_device_in_use",
+	"Device.InUse",
+	"",
+};
+
+static const UIProperty kUIPropDeviceConnect = {
+	"ui_prop_device_connect",
+	"Device.Connect",
+	"",
+};
+
 static const UIProperty kUIPropOutput = {
 	"ui_prop_output",
 	"Output",

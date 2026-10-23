@@ -23,6 +23,10 @@ static const NTV2PixelFormat kDefaultAJAPixelFormat = NTV2_FBF_8BIT_YCBCR;
 static const SDITransport kDefaultAJASDITransport = SDITransport::SingleLink;
 static const SDITransport4K kDefaultAJASDITransport4K = SDITransport4K::TwoSampleInterleave;
 
+namespace aja {
+class CardEntry;
+}
+
 // Common OBS property helpers used by both the capture and output plugins
 extern void filter_io_selection_input_list(const std::string &cardID, const std::string &channelOwner,
 					   obs_property_t *list);
@@ -40,6 +44,13 @@ extern void populate_pixel_format_list(NTV2DeviceID deviceID, const std::vector<
 extern void populate_sdi_transport_list(obs_property_t *list, NTV2DeviceID deviceID, bool capture = false);
 extern void populate_sdi_4k_transport_list(obs_property_t *list);
 extern bool aja_video_format_changed(obs_properties_t *props, obs_property_t *list, obs_data_t *settings);
+extern std::string format_locale_str(const char *localeKey, const std::vector<std::string> &values);
+
+// Device list entries and props for devices in use by another application
+extern void populate_device_list_item(obs_property_t *list, aja::CardEntry &entry);
+extern void add_device_in_use_props(obs_properties_t *props, obs_property_clicked_t connectClicked, void *data);
+extern bool update_device_in_use_props(obs_properties_t *props, obs_data_t *settings, aja::CardEntry &entry,
+				       const std::vector<const char *> &propIDs);
 
 // Additional helpers for AJA channel and signal routing configuration not found in the NTV2 SDK
 namespace aja {
@@ -87,7 +98,7 @@ extern bool IsIOSelectionSDI(IOSelection io);
 extern bool IsIOSelectionHDMI(IOSelection io);
 
 extern std::string MakeCardID(CNTV2Card &card);
-extern uint32_t NumAvailableCards();
+extern uint32_t NumCardsAvailable();
 
 extern RasterDefinition DetermineRasterDefinition(NTV2VideoFormat vf);
 extern VPIDStandard DetermineVPIDStandard(IOSelection io, NTV2VideoFormat vf, NTV2PixelFormat pf, SDITransport trx,

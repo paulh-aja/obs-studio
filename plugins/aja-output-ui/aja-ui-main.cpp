@@ -191,8 +191,7 @@ void populate_misc_device_list(obs_property_t *list, aja::CardManager *cardManag
 		if (firstDeviceID == DEVICE_ID_NOTFOUND) {
 			firstDeviceID = iter.second->GetDeviceID();
 		}
-		obs_property_list_add_string(list, iter.second->GetDisplayName().c_str(),
-					     iter.second->GetCardID().c_str());
+		populate_device_list_item(list, *iter.second);
 	}
 }
 
@@ -233,8 +232,11 @@ bool on_misc_device_selected(void *data, obs_properties_t *props, obs_property_t
 	obs_property_t *multiViewCheckbox = obs_properties_get(props, kUIPropMultiViewEnable.id);
 	obs_property_t *multiViewAudioSource = obs_properties_get(props, kUIPropMultiViewAudioSource.id);
 	populate_multi_view_audio_sources(multiViewAudioSource, deviceID);
-	obs_property_set_enabled(multiViewCheckbox, enableMultiViewUI);
-	obs_property_set_enabled(multiViewAudioSource, enableMultiViewUI);
+
+	const bool inUse = update_device_in_use_props(props, settings, *cardEntry, {});
+	obs_property_set_visible(obs_properties_get(props, kUIPropDeviceInUse.id), inUse && enableMultiViewUI);
+	obs_property_set_enabled(multiViewCheckbox, enableMultiViewUI && !inUse);
+	obs_property_set_enabled(multiViewAudioSource, enableMultiViewUI && !inUse);
 	return true;
 }
 
@@ -288,7 +290,21 @@ bool on_multi_view_toggle(void *data, obs_properties_t *, obs_property_t *, obs_
 	if (!cardManager) {
 		return false;
 	}
-	CNTV2Card *card = cardManager->GetCard(cardID);
+	auto cardEntry = cardManager->GetCardEntry(cardID);
+	if (!cardEntry) {
+		return false;
+	}
+
+	ULWord appID = 0;
+	int32_t pid = 0;
+	if (cardEntry->InUseByOtherApp(appID, pid)) {
+		return false;
+	}
+	if (multiViewEnabled && !cardEntry->Acquire()) {
+		return false;
+	}
+
+	CNTV2Card *card = cardEntry->GetCard();
 	if (!card) {
 		return false;
 	}
@@ -430,7 +446,7 @@ static void aja_loaded(void * /* data */, calldata_t *calldata)
 
 bool obs_module_load(void)
 {
-	if (aja::NumAvailableCards() == 0) {
+	if (aja::NumCardsAvailable() == 0) {
 		blog(LOG_WARNING, "No AJA devices found, skipping loading AJA UI plugin");
 		return false;
 	}

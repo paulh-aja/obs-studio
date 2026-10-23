@@ -193,6 +193,7 @@ static obs_properties_t *create_misc_props_ui(void *vp)
 	obs_property_t *deviceList = obs_properties_add_list(props, kUIPropDevice.id,
 							     obs_module_text(kUIPropDevice.text), OBS_COMBO_TYPE_LIST,
 							     OBS_COMBO_FORMAT_STRING);
+	add_device_in_use_props(props, nullptr, nullptr);
 	obs_property_t *multiViewEnable =
 		obs_properties_add_bool(props, kUIPropMultiViewEnable.id, obs_module_text(kUIPropMultiViewEnable.text));
 	obs_property_t *multiViewAudioSources = obs_properties_add_list(

@@ -32,6 +32,9 @@ public:
 	virtual ~CardEntry();
 	CNTV2Card *GetCard();
 	virtual bool Initialize();
+	virtual bool Acquire();
+	virtual void Release();
+	virtual bool InUseByOtherApp(ULWord &appID, int32_t &pid) const;
 	virtual uint32_t GetCardIndex() const;
 	virtual std::string GetCardID() const;
 	virtual std::string GetDisplayName() const;
@@ -57,12 +60,16 @@ protected:
 	std::unique_ptr<CNTV2Card> mCard;
 	ChannelPwnz mChannelPwnz;
 	mutable std::mutex mMutex;
+	bool mAcquired;
+	std::mutex mAcquireMutex;
 };
 using CardEntryPtr = std::shared_ptr<CardEntry>;
 using CardEntries = std::map<std::string, CardEntryPtr>;
 
 /* The CardManager enumerates the physical AJA cards in the system, reverts them to a default
  * state on exit, and maintains a map of CardEntry objects corresponding to each physical card.
+ * A card is only acquired and configured when a plugin instance first acquires one of its
+ * channels, and never if another application has already acquired it.
  * Each CardEntry object holds a pointer to the CNTV2Card instance and a map of NTV2Channels
  * that are "owned" by each plugin instance. NTV2Channels are essentially treated as indices
  * for various firwmare Widgets and sub-systems throughout the AJA NTV2 SDK.

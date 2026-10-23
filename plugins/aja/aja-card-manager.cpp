@@ -32,7 +32,9 @@ CardEntry::CardEntry(uint32_t cardIndex, const std::string &cardID)
 	  mCardID{cardID},
 	  mCard{std::make_unique<CNTV2Card>((UWord)cardIndex)},
 	  mChannelPwnz{},
-	  mMutex{}
+	  mMutex{},
+	  mAcquired{false},
+	  mAcquireMutex{}
 {
 }
 
@@ -72,9 +74,6 @@ bool CardEntry::Initialize()
 	}
 
 	mCard->SetEveryFrameServices(NTV2_OEM_TASKS);
-
-	const int32_t obsPid = (int32_t)AJAProcess::GetPid();
-	mCard->AcquireStreamForApplicationWithReference((ULWord)kStreamingAppID, obsPid);
 
 	mCard->SetSuspendHostAudio(true);
 
@@ -133,6 +132,73 @@ bool CardEntry::Initialize()
 	blog(LOG_DEBUG, "NTV2 Card Initialized: %s", mCardID.c_str());
 
 	return true;
+}
+
+bool CardEntry::Acquire()
+{
+	const std::lock_guard<std::mutex> lock(mAcquireMutex);
+	if (mAcquired) {
+		return true;
+	}
+
+	if (!mCard || !mCard->IsOpen()) {
+		return false;
+	}
+
+	// Pre-check availability to avoid blocking on Acquire...
+	ULWord appID = 0;
+	int32_t pid = 0;
+	if (InUseByOtherApp(appID, pid)) {
+		blog(LOG_WARNING, "Card %s is in use by application %s, PID %d", mCardID.c_str(),
+		     NTV2_HEADER::FourCCToString(appID).c_str(), pid);
+		return false;
+	}
+
+	const int32_t obsPid = (int32_t)AJAProcess::GetPid();
+	if (!mCard->AcquireStreamForApplicationWithReference((ULWord)kStreamingAppID, obsPid)) {
+		blog(LOG_WARNING, "Could not acquire card %s", mCardID.c_str());
+		return false;
+	}
+
+	if (!Initialize()) {
+		mCard->ReleaseStreamForApplicationWithReference((ULWord)kStreamingAppID, obsPid);
+		return false;
+	}
+
+	mAcquired = true;
+	blog(LOG_INFO, "Acquired card %s", mCardID.c_str());
+	return true;
+}
+
+void CardEntry::Release()
+{
+	const std::lock_guard<std::mutex> lock(mAcquireMutex);
+	if (!mAcquired || !mCard) {
+		return;
+	}
+
+	mCard->SetSuspendHostAudio(false);
+	mCard->SetEveryFrameServices(NTV2_STANDARD_TASKS);
+	// Workaround for AJA internal bug #11378
+	// Set HDMI output back to Audio System 1 on card release
+	if (NTV2DeviceGetNumHDMIVideoOutputs(mCard->GetDeviceID()) > 0) {
+		mCard->SetHDMIOutAudioSource8Channel(NTV2_AudioChannel1_8, NTV2_AUDIOSYSTEM_1);
+	}
+
+	mCard->ReleaseStreamForApplicationWithReference((ULWord)kStreamingAppID, (int32_t)AJAProcess::GetPid());
+	mAcquired = false;
+}
+
+bool CardEntry::InUseByOtherApp(ULWord &appID, int32_t &pid) const
+{
+	appID = 0;
+	pid = 0;
+	if (!mCard || !mCard->GetStreamingApplication(appID, pid)) {
+		return false;
+	}
+
+	// PID 0 is the AJA Retail service
+	return pid != 0 && pid != (int32_t)AJAProcess::GetPid() && AJAProcess::IsValid((uint64_t)pid);
 }
 
 uint32_t CardEntry::GetCardIndex() const
@@ -317,6 +383,10 @@ bool CardEntry::AcquireInputSelection(IOSelection io, NTV2DeviceID id, const std
 {
 	UNUSED_PARAMETER(id);
 
+	if (!Acquire()) {
+		return false;
+	}
+
 	NTV2InputSourceSet inputSources;
 	aja::IOSelectionToInputSources(io, inputSources);
 
@@ -362,6 +432,10 @@ bool CardEntry::ReleaseInputSelection(IOSelection io, NTV2DeviceID id, const std
 
 bool CardEntry::AcquireOutputSelection(IOSelection io, NTV2DeviceID id, const std::string &owner)
 {
+	if (!Acquire()) {
+		return false;
+	}
+
 	std::vector<NTV2Channel> acquiredChannels;
 	NTV2OutputDestinations outputDests;
 	aja::IOSelectionToOutputDests(io, outputDests);
@@ -485,18 +559,8 @@ void CardManager::ClearCardEntries()
 {
 	const std::lock_guard<std::mutex> lock(mMutex);
 	for (auto &&entry : mCardEntries) {
-		CNTV2Card *card = entry.second->GetCard();
-		if (card) {
-			card->SetSuspendHostAudio(false);
-			card->SetEveryFrameServices(NTV2_STANDARD_TASKS);
-			// Workaround for AJA internal bug #11378
-			// Set HDMI output back to Audio System 1 on card release
-			if (NTV2DeviceGetNumHDMIVideoOutputs(card->GetDeviceID()) > 0) {
-				card->SetHDMIOutAudioSource8Channel(NTV2_AudioChannel1_8, NTV2_AUDIOSYSTEM_1);
-			}
-
-			int32_t pid = (int32_t)AJAProcess::GetPid();
-			card->ReleaseStreamForApplicationWithReference((ULWord)kStreamingAppID, pid);
+		if (entry.second) {
+			entry.second->Release();
 		}
 	}
 
@@ -517,20 +581,14 @@ void CardManager::EnumerateCards()
 
 		// New Card Entry
 		if (mCardEntries.find(cardID) == mCardEntries.end()) {
-			CardEntryPtr cardEntry = std::make_shared<CardEntry>(cardIndex, cardID);
-			if (cardEntry && cardEntry->Initialize()) {
-				mCardEntries.emplace(cardID, cardEntry);
-			}
+			mCardEntries.emplace(cardID, std::make_shared<CardEntry>(cardIndex, cardID));
 		} else {
 			// Card fell off of the bus and came back with a new physical index?
 			auto currEntry = mCardEntries[cardID];
 			if (currEntry) {
 				if (currEntry->GetCardIndex() != cardIndex) {
 					mCardEntries.erase(cardID);
-					CardEntryPtr cardEntry = std::make_shared<CardEntry>(cardIndex, cardID);
-					if (cardEntry && cardEntry->Initialize()) {
-						mCardEntries.emplace(cardID, cardEntry);
-					}
+					mCardEntries.emplace(cardID, std::make_shared<CardEntry>(cardIndex, cardID));
 				}
 			}
 		}

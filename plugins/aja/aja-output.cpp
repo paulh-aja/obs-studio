@@ -793,25 +793,9 @@ void populate_output_device_list(obs_property_t *list)
 		//TODO(paulh): Add support for analog I/O
 		// w/ NTV2DeviceGetNumAnalogVideoOutputs(cardEntry.deviceID)
 		if (NTV2DeviceGetNumVideoOutputs(deviceID) > 0 || NTV2DeviceGetNumHDMIVideoOutputs(deviceID) > 0) {
-
-			obs_property_list_add_string(list, iter.second->GetDisplayName().c_str(),
-						     iter.second->GetCardID().c_str());
+			populate_device_list_item(list, *iter.second);
 		}
 	}
-}
-
-static std::string format_locale_str(const char *localeKey, const std::vector<std::string> &values)
-{
-	std::string str = obs_module_text(localeKey);
-	for (size_t i = 0; i < values.size(); i++) {
-		const std::string token = "%" + std::to_string(i + 1);
-		const size_t pos = str.find(token);
-		if (pos != std::string::npos) {
-			str.replace(pos, token.size(), values.at(i));
-		}
-	}
-
-	return str;
 }
 
 // Show a placeholder menu item in the Video Format drop-down when Channel 1 framerate
@@ -914,7 +898,28 @@ bool aja_output_device_changed(void *data, obs_properties_t *props, obs_property
 		props, cardEntry->GetDeviceID(), io_select,
 		static_cast<NTV2VideoFormat>(obs_data_get_int(settings, kUIPropVideoFormatSelect.id)));
 
+	update_device_in_use_props(props, settings, *cardEntry,
+				   {kUIPropOutput.id, kUIPropVideoFormatSelect.id, kUIPropPixelFormatSelect.id,
+				    kUIPropSDITransport.id, kUIPropSDITransport4K.id});
+
 	return true;
+}
+
+static bool aja_output_connect_clicked(obs_properties_t *props, obs_property_t *property, void *data)
+{
+	UNUSED_PARAMETER(property);
+
+	obs_data_t *settings = (obs_data_t *)obs_properties_get_param(props);
+	if (!settings) {
+		return false;
+	}
+
+	auto cardEntry = aja::CardManager::Instance().GetCardEntry(obs_data_get_string(settings, kUIPropDevice.id));
+	if (cardEntry) {
+		cardEntry->Acquire();
+	}
+
+	return aja_output_device_changed(data, props, obs_properties_get(props, kUIPropDevice.id), settings);
 }
 
 bool aja_output_dest_changed(obs_properties_t *props, obs_property_t *list, obs_data_t *settings)
@@ -1243,6 +1248,7 @@ static obs_properties_t *aja_output_get_properties(void *data)
 	obs_property_t *device_list = obs_properties_add_list(props, kUIPropDevice.id,
 							      obs_module_text(kUIPropDevice.text), OBS_COMBO_TYPE_LIST,
 							      OBS_COMBO_FORMAT_STRING);
+	add_device_in_use_props(props, aja_output_connect_clicked, data);
 	obs_property_t *output_list = obs_properties_add_list(props, kUIPropOutput.id,
 							      obs_module_text(kUIPropOutput.text), OBS_COMBO_TYPE_LIST,
 							      OBS_COMBO_FORMAT_INT);

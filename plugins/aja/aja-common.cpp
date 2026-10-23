@@ -245,6 +245,83 @@ bool aja_video_format_changed(obs_properties_t *props, obs_property_t *list, obs
 	return true;
 }
 
+std::string format_locale_str(const char *localeKey, const std::vector<std::string> &values)
+{
+	std::string str = obs_module_text(localeKey);
+	for (size_t i = 0; i < values.size(); i++) {
+		const std::string token = "%" + std::to_string(i + 1);
+		const size_t pos = str.find(token);
+		if (pos != std::string::npos) {
+			str.replace(pos, token.size(), values.at(i));
+		}
+	}
+
+	return str;
+}
+
+void populate_device_list_item(obs_property_t *list, aja::CardEntry &entry)
+{
+	ULWord appID = 0;
+	int32_t pid = 0;
+	const bool inUse = entry.InUseByOtherApp(appID, pid);
+
+	std::string name = entry.GetDisplayName();
+	if (inUse) {
+		name += " ";
+		name += obs_module_text(kUIPropDeviceInUse.text);
+	}
+
+	size_t idx = obs_property_list_add_string(list, name.c_str(), entry.GetCardID().c_str());
+	obs_property_list_item_disable(list, idx, inUse);
+}
+
+void add_device_in_use_props(obs_properties_t *props, obs_property_clicked_t connectClicked, void *data)
+{
+	obs_property_t *warning = obs_properties_add_text(props, kUIPropDeviceInUse.id, "", OBS_TEXT_INFO);
+	obs_property_text_set_info_type(warning, OBS_TEXT_INFO_WARNING);
+	obs_property_text_set_info_word_wrap(warning, true);
+	obs_property_set_visible(warning, false);
+
+	if (connectClicked) {
+		obs_property_t *connect = obs_properties_add_button2(props, kUIPropDeviceConnect.id,
+								     obs_module_text(kUIPropDeviceConnect.text),
+								     connectClicked, data);
+		obs_property_set_visible(connect, false);
+	}
+}
+
+static void release_props_settings(void *param)
+{
+	obs_data_release((obs_data_t *)param);
+}
+
+bool update_device_in_use_props(obs_properties_t *props, obs_data_t *settings, aja::CardEntry &entry,
+				const std::vector<const char *> &propIDs)
+{
+	ULWord appID = 0;
+	int32_t pid = 0;
+	const bool inUse = entry.InUseByOtherApp(appID, pid);
+
+	for (const char *id : propIDs) {
+		obs_property_set_enabled(obs_properties_get(props, id), !inUse);
+	}
+
+	obs_property_t *warning = obs_properties_get(props, kUIPropDeviceInUse.id);
+	if (inUse) {
+		const std::string text = format_locale_str("Device.InUse.Warning",
+							   {NTV2_HEADER::FourCCToString(appID), std::to_string(pid)});
+		obs_property_set_description(warning, text.c_str());
+	}
+	obs_property_set_visible(warning, inUse);
+	obs_property_set_visible(obs_properties_get(props, kUIPropDeviceConnect.id), inUse);
+
+	// Button callbacks don't receive the settings, so keep them with the props
+	obs_data_addref(settings);
+	obs_properties_set_param(props, settings, release_props_settings);
+
+	return inUse;
+}
+
 namespace aja {
 
 video_format AJAPixelFormatToOBSVideoFormat(NTV2PixelFormat pf)

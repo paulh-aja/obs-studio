@@ -115,8 +115,7 @@ void populate_source_device_list(obs_property_t *list)
 				continue;
 			}
 
-			obs_property_list_add_string(list, iter.second->GetDisplayName().c_str(),
-						     iter.second->GetCardID().c_str());
+			populate_device_list_item(list, *iter.second);
 		}
 	}
 }
@@ -704,7 +703,29 @@ bool aja_source_device_changed(void *data, obs_properties_t *props, obs_property
 	obs_property_set_visible(sdi_trx_list, have_cards && aja::IsIOSelectionSDI(io_select));
 	obs_property_set_visible(sdi_4k_list, have_cards && NTV2_IS_4K_VIDEO_FORMAT(curr_vf));
 
+	update_device_in_use_props(props, settings, *cardEntry,
+				   {kUIPropInput.id, kUIPropVideoFormatSelect.id, kUIPropPixelFormatSelect.id,
+				    kUIPropSDITransport.id, kUIPropSDITransport4K.id, kUIPropChannelFormat.id,
+				    kUIPropChannelSwap_FC_LFE.id});
+
 	return true;
+}
+
+static bool aja_source_connect_clicked(obs_properties_t *props, obs_property_t *property, void *data)
+{
+	UNUSED_PARAMETER(property);
+
+	auto ajaSource = (AJASource *)data;
+	obs_data_t *settings = (obs_data_t *)obs_properties_get_param(props);
+	if (!ajaSource || !settings) {
+		return false;
+	}
+
+	obs_source_update(ajaSource->GetOBSSource(), nullptr);
+
+	obs_property_t *device_list = obs_properties_get(props, kUIPropDevice.id);
+	populate_source_device_list(device_list);
+	return aja_source_device_changed(data, props, device_list, settings);
 }
 
 bool aja_io_selection_changed(void *data, obs_properties_t *props, obs_property_t *list, obs_data_t *settings)
@@ -895,7 +916,6 @@ static void aja_source_update(void *data, obs_data_t *settings)
 		blog(LOG_ERROR, "aja_source_update: AJA device %s disconnected?", wantCardID.c_str());
 		return;
 	}
-	ajaSource->SetCard(cardEntry->GetCard());
 
 	SourceProps curr_props = ajaSource->GetSourceProps();
 
@@ -962,6 +982,7 @@ static void aja_source_update(void *data, obs_data_t *settings)
 		     aja::IOSelectionToString(want_props.ioSelect).c_str());
 		return;
 	}
+	ajaSource->SetCard(card);
 
 	// Read SDI video payload IDs (VPID) used for helping to determine the wire format
 	NTV2VideoFormat new_vf = want_props.videoFormat;
@@ -1011,6 +1032,7 @@ static obs_properties_t *aja_source_get_properties(void *data)
 							      obs_module_text(kUIPropDevice.text), OBS_COMBO_TYPE_LIST,
 							      OBS_COMBO_FORMAT_STRING);
 	populate_source_device_list(device_list);
+	add_device_in_use_props(props, aja_source_connect_clicked, data);
 	obs_property_t *io_select_list = obs_properties_add_list(
 		props, kUIPropInput.id, obs_module_text(kUIPropInput.text), OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_INT);
 	obs_property_t *vid_fmt_list = obs_properties_add_list(props, kUIPropVideoFormatSelect.id,
