@@ -55,7 +55,10 @@ AJASource::AJASource(obs_source_t *source)
 	  mCaptureThread{nullptr},
 	  mMutex{},
 	  mSource{source},
-	  mCrosspoints{}
+	  mCrosspoints{},
+	  mDetectedVideoFormat{NTV2_FORMAT_UNKNOWN},
+	  mDetectedPixelFormat{NTV2_FBF_INVALID},
+	  mDetectedMutex{}
 {
 }
 
@@ -479,6 +482,24 @@ SourceProps AJASource::GetSourceProps() const
 	return mSourceProps;
 }
 
+bool AJASource::SetDetectedFormats(NTV2VideoFormat vf, NTV2PixelFormat pf)
+{
+	std::lock_guard<std::mutex> lock(mDetectedMutex);
+	if (vf == mDetectedVideoFormat && pf == mDetectedPixelFormat) {
+		return false;
+	}
+	mDetectedVideoFormat = vf;
+	mDetectedPixelFormat = pf;
+	return true;
+}
+
+void AJASource::GetDetectedFormats(NTV2VideoFormat &vf, NTV2PixelFormat &pf) const
+{
+	std::lock_guard<std::mutex> lock(mDetectedMutex);
+	vf = mDetectedVideoFormat;
+	pf = mDetectedPixelFormat;
+}
+
 void AJASource::CacheConnections(const NTV2XptConnections &cnx)
 {
 	mCrosspoints.clear();
@@ -616,6 +637,44 @@ const char *aja_source_get_name(void *unused)
 	return obs_module_text(kUIPropCaptureModule.text);
 }
 
+// Show the formats detected on the input when Video Format or Pixel Format is set to Auto
+static void update_detected_format_prop(AJASource *ajaSource, obs_properties_t *props, obs_data_t *settings)
+{
+	obs_property_t *prop = obs_properties_get(props, kUIPropDetectedFormat.id);
+	obs_property_t *vid_fmt_list = obs_properties_get(props, kUIPropVideoFormatSelect.id);
+	if (!ajaSource || !prop || !vid_fmt_list) {
+		return;
+	}
+
+	NTV2VideoFormat vf = NTV2_FORMAT_UNKNOWN;
+	NTV2PixelFormat pf = NTV2_FBF_INVALID;
+	ajaSource->GetDetectedFormats(vf, pf);
+
+	std::string formats = obs_module_text("DetectedFormat.NoSignal");
+	if (vf != NTV2_FORMAT_UNKNOWN) {
+		formats = NTV2VideoFormatToString(vf);
+		if (pf != NTV2_FBF_INVALID) {
+			formats += ", " + NTV2FrameBufferFormatToString(pf, true);
+		}
+	}
+	obs_property_set_description(prop, format_locale_str(kUIPropDetectedFormat.text, {formats}).c_str());
+
+	// The format lists are hidden without cards and disabled while the card is in use
+	const bool active = obs_property_visible(vid_fmt_list) && obs_property_enabled(vid_fmt_list);
+	const bool autoDetect = obs_data_get_int(settings, kUIPropVideoFormatSelect.id) == kAutoDetect ||
+				obs_data_get_int(settings, kUIPropPixelFormatSelect.id) == kAutoDetect;
+	obs_property_set_visible(prop, active && autoDetect);
+}
+
+static bool aja_source_format_changed(void *data, obs_properties_t *props, obs_property_t *list, obs_data_t *settings)
+{
+	if (strcmp(obs_property_name(list), kUIPropVideoFormatSelect.id) == 0) {
+		aja_video_format_changed(props, list, settings);
+	}
+	update_detected_format_prop((AJASource *)data, props, settings);
+	return true;
+}
+
 bool aja_source_device_changed(void *data, obs_properties_t *props, obs_property_t *list, obs_data_t *settings)
 {
 	UNUSED_PARAMETER(list);
@@ -710,6 +769,8 @@ bool aja_source_device_changed(void *data, obs_properties_t *props, obs_property
 				   {kUIPropInput.id, kUIPropVideoFormatSelect.id, kUIPropPixelFormatSelect.id,
 				    kUIPropReferenceSource.id, kUIPropSDITransport.id, kUIPropSDITransport4K.id,
 				    kUIPropChannelFormat.id, kUIPropChannelSwap_FC_LFE.id});
+
+	update_detected_format_prop(ajaSource, props, settings);
 
 	return true;
 }
@@ -885,6 +946,18 @@ static void aja_source_update(void *data, obs_data_t *settings)
 		return;
 	}
 
+	// Refresh an open Properties dialog on return if the detected formats changed
+	struct PropsRefresh {
+		obs_source_t *source;
+		bool pending;
+		~PropsRefresh()
+		{
+			if (pending) {
+				obs_source_update_properties(source);
+			}
+		}
+	} propsRefresh{ajaSource->GetOBSSource(), false};
+
 	auto io_select = static_cast<IOSelection>(obs_data_get_int(settings, kUIPropInput.id));
 	auto vf_select = static_cast<NTV2VideoFormat>(obs_data_get_int(settings, kUIPropVideoFormatSelect.id));
 	auto pf_select = static_cast<NTV2PixelFormat>(obs_data_get_int(settings, kUIPropPixelFormatSelect.id));
@@ -947,6 +1020,7 @@ static void aja_source_update(void *data, obs_data_t *settings)
 		ajaSource->SetSourceProps(curr_props);
 		ajaSource->SetCard(card);
 		ajaSource->SetCardID(wantCardID);
+		propsRefresh.pending |= ajaSource->SetDetectedFormats(NTV2_FORMAT_UNKNOWN, NTV2_FBF_INVALID);
 		if (io_select != IOSelection::Invalid &&
 		    !aja::DeviceCanDoIOSelectionIn(card->GetDeviceID(), io_select)) {
 			blog(LOG_INFO, "aja_source_update: IOSelection %s not supported on card ID %s",
@@ -1005,13 +1079,15 @@ static void aja_source_update(void *data, obs_data_t *settings)
 		static_cast<NTV2ReferenceSource>(obs_data_get_int(settings, kUIPropReferenceSource.id)));
 
 	// Read SDI video payload IDs (VPID) used for helping to determine the wire format
-	NTV2VideoFormat new_vf = want_props.videoFormat;
-	NTV2PixelFormat new_pf = want_props.pixelFormat;
+	NTV2VideoFormat new_vf = NTV2_FORMAT_UNKNOWN;
+	NTV2PixelFormat new_pf = NTV2_FBF_INVALID;
 	if (!ajaSource->ReadWireFormats(want_props.deviceID, want_props.ioSelect, new_vf, new_pf, want_props.vpids)) {
 		blog(LOG_ERROR, "aja_source_update: ReadWireFormats failed!");
+		propsRefresh.pending |= ajaSource->SetDetectedFormats(NTV2_FORMAT_UNKNOWN, NTV2_FBF_INVALID);
 		cardEntry->ReleaseInputSelection(want_props.ioSelect, curr_props.deviceID, ajaSource->GetName());
 		return;
 	}
+	propsRefresh.pending |= ajaSource->SetDetectedFormats(new_vf, new_pf);
 
 	// Set auto-detected formats
 	if ((int32_t)vf_select == kAutoDetect) {
@@ -1057,8 +1133,12 @@ static obs_properties_t *aja_source_get_properties(void *data)
 	obs_property_t *vid_fmt_list = obs_properties_add_list(props, kUIPropVideoFormatSelect.id,
 							       obs_module_text(kUIPropVideoFormatSelect.text),
 							       OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_INT);
-	obs_properties_add_list(props, kUIPropPixelFormatSelect.id, obs_module_text(kUIPropPixelFormatSelect.text),
-				OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_INT);
+	obs_property_t *pix_fmt_list = obs_properties_add_list(props, kUIPropPixelFormatSelect.id,
+							       obs_module_text(kUIPropPixelFormatSelect.text),
+							       OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_INT);
+	obs_property_t *detected = obs_properties_add_text(props, kUIPropDetectedFormat.id, "", OBS_TEXT_INFO);
+	obs_property_text_set_info_type(detected, OBS_TEXT_INFO_NORMAL);
+	obs_property_set_visible(detected, false);
 	obs_properties_add_list(props, kUIPropSDITransport.id, obs_module_text(kUIPropSDITransport.text),
 				OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_INT);
 	obs_properties_add_list(props, kUIPropSDITransport4K.id, obs_module_text(kUIPropSDITransport4K.text),
@@ -1075,7 +1155,8 @@ static obs_properties_t *aja_source_get_properties(void *data)
 	obs_properties_add_bool(props, kUIPropBuffering.id, obs_module_text(kUIPropBuffering.text));
 	obs_properties_add_bool(props, kUIPropBuffering.id, obs_module_text(kUIPropBuffering.text));
 
-	obs_property_set_modified_callback(vid_fmt_list, aja_video_format_changed);
+	obs_property_set_modified_callback2(vid_fmt_list, aja_source_format_changed, data);
+	obs_property_set_modified_callback2(pix_fmt_list, aja_source_format_changed, data);
 	obs_property_set_modified_callback2(device_list, aja_source_device_changed, data);
 	obs_property_set_modified_callback2(io_select_list, aja_io_selection_changed, data);
 

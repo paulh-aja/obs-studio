@@ -48,6 +48,10 @@ public:
 	void SetSourceProps(const SourceProps &props);
 	SourceProps GetSourceProps() const;
 
+	// Formats last read from the input, shown in the props UI. Returns true if they changed.
+	bool SetDetectedFormats(NTV2VideoFormat vf, NTV2PixelFormat pf);
+	void GetDetectedFormats(NTV2VideoFormat &vf, NTV2PixelFormat &pf) const;
+
 	void CacheConnections(const NTV2XptConnections &cnx);
 	void ClearConnections();
 
@@ -83,4 +87,8 @@ private:
 	obs_source_t *mSource;
 
 	NTV2XptConnections mCrosspoints;
+
+	NTV2VideoFormat mDetectedVideoFormat;
+	NTV2PixelFormat mDetectedPixelFormat;
+	mutable std::mutex mDetectedMutex;
 };

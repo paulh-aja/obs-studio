@@ -110,6 +110,12 @@ static const UIProperty kUIPropDeactivateWhenNotShowing = {
 	"",
 };
 
+static const UIProperty kUIPropDetectedFormat = {
+	"ui_prop_detected_format",
+	"DetectedFormat",
+	"",
+};
+
 static const UIProperty kUIPropBuffering = {
 	"ui_prop_buffering",
 	"Buffering",
