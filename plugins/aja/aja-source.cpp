@@ -926,6 +926,11 @@ static void aja_source_update(void *data, obs_data_t *settings)
 	if (wantCardID != currentCardID) {
 		auto prevCardEntry = cardManager.GetCardEntry(currentCardID);
 		if (prevCardEntry) {
+			CNTV2Card *prevCard = ajaSource->GetCard();
+			if (prevCard) {
+				ajaSource->ClearConnections();
+				aja::Routing::StopSourceAudio(curr_props, prevCard);
+			}
 			const std::string &ioSelectStr = aja::IOSelectionToString(curr_props.ioSelect);
 			if (!prevCardEntry->ReleaseInputSelection(curr_props.ioSelect, curr_props.deviceID,
 								  ajaSource->GetName())) {
@@ -934,9 +939,19 @@ static void aja_source_update(void *data, obs_data_t *settings)
 			} else {
 				blog(LOG_INFO, "aja_source_update: Released IOSelection %s for card ID %s",
 				     ioSelectStr.c_str(), currentCardID.c_str());
-				ajaSource->SetCardID(wantCardID);
-				io_select = IOSelection::Invalid;
 			}
+		}
+
+		// Keep the selected input if the new card supports it.
+		curr_props = SourceProps();
+		ajaSource->SetSourceProps(curr_props);
+		ajaSource->SetCard(card);
+		ajaSource->SetCardID(wantCardID);
+		if (io_select != IOSelection::Invalid &&
+		    !aja::DeviceCanDoIOSelectionIn(card->GetDeviceID(), io_select)) {
+			blog(LOG_INFO, "aja_source_update: IOSelection %s not supported on card ID %s",
+			     aja::IOSelectionToString(io_select).c_str(), wantCardID.c_str());
+			io_select = IOSelection::Invalid;
 		}
 	}
 
