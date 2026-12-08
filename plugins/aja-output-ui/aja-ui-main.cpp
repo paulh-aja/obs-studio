@@ -74,7 +74,6 @@ void output_start()
 		output = obs_output_create("aja_output", kProgramOutputID, settings, NULL);
 
 		bool started = obs_output_start(output);
-		obs_data_release(settings);
 
 		main_output_running = started;
 
@@ -161,8 +160,6 @@ void preview_output_start()
 
 		obs_output_set_media(context.output, context.video_queue, obs_get_audio());
 		bool started = obs_output_start(context.output);
-
-		obs_data_release(settings);
 
 		preview_output_running = started;
 		ajaOutputUI->PreviewOutputStateChanged(started);
